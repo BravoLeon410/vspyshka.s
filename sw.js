@@ -1,57 +1,74 @@
 self.addEventListener('install', (event) => {
-    self.skipWaiting();
+    event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', (event) => {
     event.waitUntil(clients.claim());
 });
 
-// Обработка пуш-уведомлений (если придут с сервера)
-self.addEventListener('push', function(event) {
-    if (event.data) {
-        const data = event.data.json();
-        const options = {
-            body: data.body,
-            icon: 'icon-192.png',
-            badge: 'icon-192.png',
-            vibrate: [200, 100, 200]
-        };
-        event.waitUntil(
-            self.registration.showNotification(data.title, options)
+function appUrl(path = './index.html') {
+    return new URL(path, self.registration.scope).href;
+}
+
+function notificationOptions(data = {}) {
+    return {
+        body: String(data.body || ''),
+        icon: appUrl('icon-192.png'),
+        badge: appUrl('icon-192.png'),
+        vibrate: [200, 100, 200],
+        data: { url: appUrl('./index.html') }
+    };
+}
+
+// Background push. This event only runs after a real PushManager subscription exists.
+self.addEventListener('push', (event) => {
+    event.waitUntil((async () => {
+        let data = {};
+        try {
+            data = event.data ? event.data.json() : {};
+        } catch (error) {
+            data = { body: event.data ? event.data.text() : '' };
+        }
+
+        await self.registration.showNotification(
+            String(data.title || 'ВСПЫШКА'),
+            notificationOptions(data)
         );
-    }
+    })());
 });
 
-// Обработка сообщений из самого приложения (наш случай)
-self.addEventListener('message', function(event) {
-    if (event.data && event.data.type === 'SHOW_NOTIFICATION') {
-        const options = {
-            body: event.data.body,
-            icon: event.data.icon || 'icon-192.png',
-            badge: 'icon-192.png',
-            vibrate: [200, 100, 200],
-            data: { url: self.location.origin }
-        };
-        event.waitUntil(
-            self.registration.showNotification(event.data.title, options)
-        );
-    }
+// In-app notifications sent by an open page through postMessage.
+self.addEventListener('message', (event) => {
+    if (!event.data || event.data.type !== 'SHOW_NOTIFICATION') return;
+
+    const data = event.data;
+    event.waitUntil(self.registration.showNotification(
+        String(data.title || 'ВСПЫШКА'),
+        notificationOptions(data)
+    ));
 });
 
-// Клик по уведомлению (открывает приложение)
-self.addEventListener('notificationclick', function(event) {
+self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    event.waitUntil(
-        clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(clientList) {
-            for (var i = 0; i < clientList.length; i++) {
-                var client = clientList[i];
-                if (client.url && 'focus' in client) {
-                    return client.focus();
+
+    // Keep notification navigation inside this app's GitHub Pages subpath.
+    const targetUrl = appUrl('./index.html');
+
+    event.waitUntil((async () => {
+        const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+        const scopeUrl = new URL(self.registration.scope);
+
+        for (const windowClient of windows) {
+            try {
+                const clientUrl = new URL(windowClient.url);
+                if (clientUrl.origin === scopeUrl.origin && clientUrl.href.startsWith(self.registration.scope)) {
+                    return windowClient.focus();
                 }
+            } catch (error) {
+                // Ignore malformed client URLs.
             }
-            if (clients.openWindow) {
-                return clients.openWindow('/');
-            }
-        })
-    );
+        }
+
+        return clients.openWindow(targetUrl);
+    })());
 });

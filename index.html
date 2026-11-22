@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>ВСПЫШКА</title>
     
     <link rel="manifest" href="manifest.json">
@@ -59,8 +59,8 @@
             --mention-color: #000000; --mention-bg: #00e5ff;
         }
 
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-tap-highlight-color: transparent; outline: none !important; }
-        *:focus, *:active { outline: none !important; box-shadow: none; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+        :focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 3px; }
         
         body, button, header, .chat-item, .post-card, .avatar, .msg, .comment-card, .admin-user-card, .appeal-card { 
             -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
@@ -379,18 +379,28 @@
                     </div>
                 </header>
                 
-                <div class="sort-dropdown-container">
-                    <button class="sort-dropdown-btn" id="sort-dropdown-btn" onclick="app.toggleSortDropdown(event)">
-                        <i class="fas fa-clock" id="sort-icon" style="color:var(--accent);"></i>
-                        <span id="sort-label">По новизне</span>
-                        <i class="fas fa-chevron-down"></i>
-                    </button>
-                    <div class="sort-dropdown-menu" id="sort-dropdown-menu">
-                        <div class="sort-option active" id="sort-new" onclick="app.setSort('new')">
-                            <i class="fas fa-clock"></i> По новизне
+                <!-- Фильтры ленты -->
+                <div style="display: flex; gap: 10px; margin: 10px 16px; align-items: center;">
+                    <div class="sort-dropdown-container" style="margin: 0;">
+                        <button class="sort-dropdown-btn" id="sort-dropdown-btn" onclick="app.toggleSortDropdown(event)">
+                            <i class="fas fa-clock" id="sort-icon" style="color:var(--accent);"></i>
+                            <span id="sort-label">По новизне</span>
+                            <i class="fas fa-chevron-down"></i>
+                        </button>
+                        <div class="sort-dropdown-menu" id="sort-dropdown-menu">
+                            <div class="sort-option active" id="sort-new" onclick="app.setSort('new')">
+                                <i class="fas fa-clock"></i> По новизне
+                            </div>
+                            <div class="sort-option" id="sort-popular" onclick="app.setSort('popular')">
+                                <i class="fas fa-fire"></i> По популярности
+                            </div>
                         </div>
-                        <div class="sort-option" id="sort-popular" onclick="app.setSort('popular')">
-                            <i class="fas fa-fire"></i> По популярности
+                    </div>
+
+                    <div style="flex: 1; display: flex; justify-content: flex-end;">
+                        <div id="feed-tabs" style="display: flex; background: var(--input-bg); border-radius: 12px; border: 1px solid var(--glass-border);">
+                            <button id="tab-all" class="feed-tab active" onclick="app.setFeedFilter('all')" style="background: var(--accent); color: #000; border: none; padding: 8px 16px; border-radius: 12px; font-size: 13px; font-weight: 700; cursor: pointer;">Все</button>
+                            <button id="tab-subs" class="feed-tab" onclick="app.setFeedFilter('subs')" style="background: transparent; color: var(--gray); border: none; padding: 8px 16px; border-radius: 12px; font-size: 13px; font-weight: 700; cursor: pointer;">Подписки</button>
                         </div>
                     </div>
                 </div>
@@ -643,8 +653,10 @@
             <h3 id="modal-user-name" style="margin-bottom: 5px; font-size: 24px; color: var(--text); text-shadow: none;">Имя</h3>
             <div id="modal-user-nick" style="color: var(--gray); font-size: 16px; margin-bottom: 20px; font-weight: 500;">@nickname</div>
             <div id="modal-user-status-container" style="margin-bottom: 20px;"></div>
-            <button class="btn" onclick="app.startChatFromModal()" style="width:100%; margin-bottom:10px; background:var(--accent); color:#000; padding: 16px;"><i class="fas fa-comment"></i> Написать</button>
-            <button class="btn" onclick="app.toggleModal('user-profile-modal', false)" style="width:100%; background:var(--input-bg); color:var(--text); border:1px solid var(--glass-border); padding: 16px;">ЗАКРЫТЬ</button>
+            
+            <button class="btn" id="modal-follow-btn" onclick="app.toggleFollowFromModal()" style="width:100%; margin-bottom:10px; padding: 16px;"><i class="fas fa-user-plus"></i> Подписаться</button>
+            <button class="btn" onclick="app.startChatFromModal()" style="width:100%; margin-bottom:10px; background:var(--input-bg); color:var(--text); border:1px solid var(--glass-border); padding: 16px;"><i class="fas fa-comment"></i> Написать</button>
+            <button class="btn" onclick="app.toggleModal('user-profile-modal', false)" style="width:100%; background:transparent; color:var(--gray); padding: 16px; box-shadow:none; border:none;">ЗАКРЫТЬ</button>
         </div>
     </div>
 
@@ -706,24 +718,38 @@
         const account = new Appwrite.Account(client);
         const databases = new Appwrite.Databases(client);
 
-        function escapeHTML(str) {
-            if (!str) return '';
-            return str.replace(/[&<>'"]/g, 
-                tag => ({
-                    '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
-                }[tag] || tag)
+        function escapeHTML(value) {
+            if (value === null || value === undefined) return '';
+            return String(value).replace(/[&<>"']/g,
+                char => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                }[char])
             );
+        }
+
+        // Safe JavaScript argument for the few inline handlers retained by this legacy UI.
+        // HTML escaping alone is not enough when a value is embedded inside a JS string.
+        function jsArg(value) {
+            const json = JSON.stringify(String(value ?? ''))
+                .replace(/\u2028/g, '\\u2028')
+                .replace(/\u2029/g, '\\u2029');
+            return escapeHTML(json);
+        }
+
+        function safeStatusColor(value) {
+            const color = String(value || '');
+            return /^#[0-9a-f]{6}$/i.test(color) ? color : 'var(--accent)';
         }
 
         function parseHashtags(text) {
             return text.replace(/(^|[\s(])#([a-zA-Z0-9_а-яА-ЯёЁ]{2,30})/g, 
-                (match, prefix, tag) => `${prefix}<span class="hashtag" onclick="app.filterByHashtag('${tag.toLowerCase()}')">#${tag}</span>`
+                (match, prefix, tag) => `${prefix}<span class="hashtag" onclick="app.filterByHashtag(${jsArg(tag.toLowerCase())})">#${tag}</span>`
             );
         }
 
         function parseMentions(text) {
             return text.replace(/(^|[\s(])@([a-zA-Z0-9_\.]{2,30})/g, 
-                (match, prefix, nick) => `${prefix}<span class="mention" onclick="app.openMentionProfile('${nick.toLowerCase()}')">@${nick}</span>`
+                (match, prefix, nick) => `${prefix}<span class="mention" onclick="app.openMentionProfile(${jsArg(nick.toLowerCase())})">@${nick}</span>`
             );
         }
 
@@ -784,7 +810,11 @@
             me: null, myId: null, rawEmail: '', isEmailVisible: false, currentOpponentId: null, activePostId: null,
             currentOpponentData: null, currentMessageForReaction: null,
             chats: JSON.parse(localStorage.getItem('f_chats') || "{}"),
+            follows: [], 
+            mySubscriptions: new Set(),
+            currentFeedFilter: 'all',
             dbId: '6a0adb260034b853e4b8', 
+            followsCollectionId: 'follows',
             appealsCollectionId: '6adad3a0016458601a3',
             subs: [],
             lastSendTime: 0,
@@ -797,12 +827,18 @@
             mentionContext: null, mentionInput: null, mentionStart: 0, mentionSelectedIndex: -1, mentionFilteredUsers: [],
             currentAdminTab: 'users',
             heartbeatInterval: null,
+            presenceDisplayInterval: null,
+
+            // UI-only guard; Appwrite permissions/functions must enforce the actual authorization.
+            canManageAdmin() {
+                return !!(this.me && (this.me.role === 'admin' || this.me.nickname === 'hyisa'));
+            },
 
             renderStatusBadge(nickname, role, custom_status, status_color, isBanned) {
                 if (isBanned) return `<span class="custom-status" style="background: var(--red); color: #fff;"><i class="fas fa-ban"></i> Забанен</span>`;
                 let html = '';
                 if (custom_status) {
-                    const color = status_color || 'var(--accent)';
+                    const color = safeStatusColor(status_color);
                     html += `<span class="custom-status" style="background: ${color};">${escapeHTML(custom_status)}</span>`;
                 } else if (nickname === 'hyisa' || role === 'admin') {
                     html += `<span class="admin-badge"><i class="fas fa-shield-alt"></i> Админ</span>`;
@@ -810,12 +846,31 @@
                 return html;
             },
 
+            isUserOnline(user) {
+                if (!user || user.is_online !== true) return false;
+                const lastSeen = Number(user.last_seen);
+                if (!Number.isFinite(lastSeen) || lastSeen <= 0) return false;
+                const age = Date.now() - lastSeen;
+                // Heartbeat отправляется раз в 2 минуты. Даём небольшой запас на задержки сети.
+                return age >= -60000 && age <= 180000;
+            },
+
             formatLastSeen(ts) {
-                if (!ts) return 'был(а) давно';
-                const diff = Date.now() - ts;
-                if (diff < 2 * 60 * 1000) return 'в сети';
-                if (diff < 60 * 60 * 1000) return `был(а) ${Math.floor(diff/60000)} мин. назад`;
-                return `был(а) ${new Date(ts).toLocaleDateString()}`;
+                const lastSeen = typeof ts === 'number' ? ts : Date.parse(ts);
+                if (!Number.isFinite(lastSeen) || lastSeen <= 0) return 'был(а) давно';
+                const diff = Math.max(0, Date.now() - lastSeen);
+                if (diff < 60 * 1000) return 'был(а) только что';
+                if (diff < 60 * 60 * 1000) return `был(а) ${Math.floor(diff / 60000)} мин. назад`;
+                if (diff < 24 * 60 * 60 * 1000) return `был(а) ${Math.floor(diff / 3600000)} ч. назад`;
+                return `был(а) ${new Date(lastSeen).toLocaleDateString()}`;
+            },
+
+            updateChatPresenceUI() {
+                const statusEl = document.getElementById('chat-online-status');
+                if (!statusEl || !this.currentOpponentData) return;
+                const online = this.isUserOnline(this.currentOpponentData);
+                statusEl.innerText = online ? 'в сети' : this.formatLastSeen(this.currentOpponentData.last_seen);
+                statusEl.style.color = online ? '#22c55e' : 'var(--gray)';
             },
 
             initSound() {
@@ -854,13 +909,84 @@
                 btn.disabled = !(terms && privacy);
             },
 
+            setFeedFilter(filter) {
+                this.currentFeedFilter = filter;
+                document.getElementById('tab-all').style.background = filter === 'all' ? 'var(--accent)' : 'transparent';
+                document.getElementById('tab-all').style.color = filter === 'all' ? '#000' : 'var(--gray)';
+                document.getElementById('tab-subs').style.background = filter === 'subs' ? 'var(--accent)' : 'transparent';
+                document.getElementById('tab-subs').style.color = filter === 'subs' ? '#000' : 'var(--gray)';
+                this.loadFeed();
+            },
+
+            async loadSubscriptions() {
+                this.mySubscriptions.clear();
+                try {
+                    const res = await databases.listDocuments(this.dbId, this.followsCollectionId, [
+                        Appwrite.Query.equal('follower_id', this.myId),
+                        Appwrite.Query.limit(500)
+                    ]);
+                    res.documents.forEach(doc => {
+                        this.mySubscriptions.add(doc.following_id);
+                    });
+                } catch(e) { console.warn('Не удалось загрузить подписки', e); }
+            },
+
+            async toggleFollow(targetId) {
+                if (targetId === this.myId) return;
+                const isFollowing = this.mySubscriptions.has(targetId);
+                
+                try {
+                    if (isFollowing) {
+                        const res = await databases.listDocuments(this.dbId, this.followsCollectionId, [
+                            Appwrite.Query.equal('follower_id', this.myId),
+                            Appwrite.Query.equal('following_id', targetId)
+                        ]);
+                        if (res.total > 0) {
+                            await databases.deleteDocument(this.dbId, this.followsCollectionId, res.documents[0].$id);
+                            this.mySubscriptions.delete(targetId);
+                            showToast('Вы отписались');
+                        }
+                    } else {
+                        await databases.createDocument(this.dbId, this.followsCollectionId, 'unique()', {
+                            follower_id: this.myId,
+                            following_id: targetId
+                        });
+                        this.mySubscriptions.add(targetId);
+                        showToast('Вы подписались');
+                    }
+                    
+                    const btn = document.getElementById('modal-follow-btn');
+                    if (btn) {
+                        if (this.mySubscriptions.has(targetId)) {
+                            btn.innerHTML = `<i class="fas fa-user-check"></i> Отписаться`;
+                            btn.style.background = 'var(--glass-bg)';
+                            btn.style.color = 'var(--text)';
+                            btn.style.border = '1px solid var(--glass-border)';
+                        } else {
+                            btn.innerHTML = `<i class="fas fa-user-plus"></i> Подписаться`;
+                            btn.style.background = 'var(--accent)';
+                            btn.style.color = '#000';
+                            btn.style.border = 'none';
+                        }
+                    }
+                    
+                    if (this.currentFeedFilter === 'subs') this.loadFeed();
+                } catch(e) {
+                    alert('Ошибка: ' + e.message);
+                }
+            },
+
+            toggleFollowFromModal() {
+                if (this.currentOpponentData) {
+                    this.toggleFollow(this.currentOpponentData.user_id);
+                }
+            },
+
             startHeartbeat() {
-                // Отправляем "я онлайн" сразу при входе
                 this.updatePresence(true);
-                // И потом каждые 30 секунд
                 this.heartbeatInterval = setInterval(() => {
                     this.updatePresence(true);
-                }, 30000);
+                }, 120000);
             },
 
             async updatePresence(isOnline) {
@@ -888,6 +1014,7 @@
             },
 
             async loadAdminUsers() {
+                if (!this.canManageAdmin()) return showToast('Нет доступа');
                 const list = document.getElementById('admin-users-list');
                 list.innerHTML = '<div style="text-align:center; padding:20px; color:var(--gray);">Загрузка...</div>';
                 try {
@@ -899,7 +1026,7 @@
                         
                         card.innerHTML = `
                             <div style="display:flex; align-items:center; gap:15px; margin-bottom:15px;">
-                                <div class="avatar">${u.avatar ? `<img src="${u.avatar}">` : u.name[0].toUpperCase()} ${u.is_online ? '<div class="status-dot"></div>' : ''}</div>
+                                <div class="avatar">${u.avatar ? `<img src="${escapeHTML(u.avatar)}">` : escapeHTML((u.name || '?')[0].toUpperCase())} ${this.isUserOnline(u) ? '<div class="status-dot"></div>' : ''}</div>
                                 <div>
                                     <div style="display:flex; align-items:center; gap:8px;">
                                         <b style="font-size:16px;">${escapeHTML(u.name)}</b>
@@ -916,14 +1043,14 @@
                                     <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Администратор</option>
                                 </select>
                                 <input type="text" id="status-${u.$id}" value="${u.custom_status ? escapeHTML(u.custom_status) : ''}" placeholder="Свой статус..." style="flex:1; padding: 8px 12px; border-radius:12px; font-size:13px;">
-                                <input type="color" id="color-${u.$id}" value="${u.status_color || '#ff8c00'}" style="width: 40px; height: 40px; padding: 0; border: none; border-radius: 8px; cursor: pointer; background: transparent;">
+                                <input type="color" id="color-${u.$id}" value="${/^#[0-9a-f]{6}$/i.test(String(u.status_color || '')) ? u.status_color : '#ff8c00'}" style="width: 40px; height: 40px; padding: 0; border: none; border-radius: 8px; cursor: pointer; background: transparent;">
                             </div>
                             
                             <div style="display:flex; gap:10px;">
-                                <button class="btn" style="flex:1; padding:10px; border-radius:12px; font-size:14px;" onclick="app.saveUserRole('${u.$id}')">Сохранить</button>
+                                <button class="btn" style="flex:1; padding:10px; border-radius:12px; font-size:14px;" onclick="app.saveUserRole(${jsArg(u.$id)})">Сохранить</button>
                                 ${u.is_banned 
-                                    ? `<button class="btn" style="flex:1; padding:10px; border-radius:12px; font-size:14px; background:var(--glass-border); color:var(--text);" onclick="app.unbanUser('${u.$id}')">Разбанить</button>`
-                                    : `<button class="btn" style="flex:1; padding:10px; border-radius:12px; font-size:14px; background:var(--red); color:#fff;" onclick="app.banUser('${u.$id}')">Забанить</button>`
+                                    ? `<button class="btn" style="flex:1; padding:10px; border-radius:12px; font-size:14px; background:var(--glass-border); color:var(--text);" onclick="app.unbanUser(${jsArg(u.$id)})">Разбанить</button>`
+                                    : `<button class="btn" style="flex:1; padding:10px; border-radius:12px; font-size:14px; background:var(--red); color:#fff;" onclick="app.banUser(${jsArg(u.$id)})">Забанить</button>`
                                 }
                             </div>
                         `;
@@ -933,6 +1060,7 @@
             },
 
             async saveUserRole(uid) {
+                if (!this.canManageAdmin()) return showToast('Нет доступа');
                 const role = document.getElementById(`role-${uid}`).value;
                 const status = document.getElementById(`status-${uid}`).value.trim();
                 const color = document.getElementById(`color-${uid}`).value;
@@ -948,6 +1076,7 @@
             },
 
             async banUser(uid) {
+                if (!this.canManageAdmin()) return showToast('Нет доступа');
                 const reason = prompt("Укажите причину бана:");
                 if (reason === null) return;
                 try {
@@ -961,6 +1090,7 @@
             },
 
             async unbanUser(uid) {
+                if (!this.canManageAdmin()) return showToast('Нет доступа');
                 try {
                     await databases.updateDocument(this.dbId, 'users', uid, {
                         is_banned: false,
@@ -972,6 +1102,7 @@
             },
 
             async loadAppeals() {
+                if (!this.canManageAdmin()) return showToast('Нет доступа');
                 const list = document.getElementById('appeals-list');
                 list.innerHTML = '<div style="text-align:center; padding:20px; color:var(--gray);">Загрузка...</div>';
                 try {
@@ -999,8 +1130,8 @@
                                 "${escapeHTML(a.reason)}"
                             </div>
                             <div style="display:flex; gap:10px;">
-                                <button class="btn" style="flex:1; background:var(--accent); color:#000;" onclick="app.resolveAppeal('${a.$id}', '${a.user_id}', 'approved')">Разбанить</button>
-                                <button class="btn" style="flex:1; background:var(--red); color:#fff;" onclick="app.resolveAppeal('${a.$id}', '${a.user_id}', 'rejected')">Отклонить</button>
+                                <button class="btn" style="flex:1; background:var(--accent); color:#000;" onclick="app.resolveAppeal(${jsArg(a.$id)}, ${jsArg(a.user_id)}, 'approved')">Разбанить</button>
+                                <button class="btn" style="flex:1; background:var(--red); color:#fff;" onclick="app.resolveAppeal(${jsArg(a.$id)}, ${jsArg(a.user_id)}, 'rejected')">Отклонить</button>
                             </div>
                         `;
                         list.appendChild(card);
@@ -1009,6 +1140,7 @@
             },
 
             async resolveAppeal(appealId, userId, status) {
+                if (!this.canManageAdmin()) return showToast('Нет доступа');
                 try {
                     await databases.updateDocument(this.dbId, this.appealsCollectionId, appealId, { status: status });
                     if (status === 'approved') {
@@ -1022,6 +1154,7 @@
             },
 
             async loadBannedUsers() {
+                if (!this.canManageAdmin()) return showToast('Нет доступа');
                 const list = document.getElementById('banned-users-list');
                 list.innerHTML = '<div style="text-align:center; padding:20px; color:var(--gray);">Загрузка...</div>';
                 try {
@@ -1040,7 +1173,7 @@
                         const card = document.createElement('div'); card.className = 'admin-user-card';
                         card.innerHTML = `
                             <div style="display:flex; align-items:center; gap:15px; margin-bottom:15px;">
-                                <div class="avatar">${u.avatar ? `<img src="${u.avatar}">` : u.name[0].toUpperCase()}</div>
+                                <div class="avatar">${u.avatar ? `<img src="${escapeHTML(u.avatar)}">` : escapeHTML((u.name || '?')[0].toUpperCase())}</div>
                                 <div>
                                     <b style="font-size:16px; color: var(--text);">${escapeHTML(u.name)}</b>
                                     <div style="color:var(--gray); font-size:13px;">@${escapeHTML(u.nickname)}</div>
@@ -1049,7 +1182,7 @@
                             <div style="font-size:13px; margin-bottom:15px; color:var(--red);">
                                 <b>Причина:</b> ${escapeHTML(u.ban_reason || 'Не указана')}
                             </div>
-                            <button class="btn" style="width:100%; background:var(--accent); color:#000;" onclick="app.unbanUser('${u.$id}')">Разбанить</button>
+                            <button class="btn" style="width:100%; background:var(--accent); color:#000;" onclick="app.unbanUser(${jsArg(u.$id)})">Разбанить</button>
                         `;
                         list.appendChild(card);
                     });
@@ -1152,10 +1285,10 @@
                 if (!dropup) return;
                 dropup.innerHTML = this.mentionFilteredUsers.map((u, i) => {
                     const avatarHtml = u.avatar 
-                        ? `<div class="avatar"><img src="${u.avatar}" alt=""></div>` 
-                        : `<div class="avatar">${u.name ? u.name[0].toUpperCase() : '?'}</div>`;
+                        ? `<div class="avatar"><img src="${escapeHTML(u.avatar)}" alt=""></div>` 
+                        : `<div class="avatar">${u.name ? escapeHTML((u.name || '?')[0].toUpperCase()) : '?'}</div>`;
                     return `
-                        <div class="mention-item ${i === this.mentionSelectedIndex ? 'selected' : ''}" onclick="app.insertMention('${u.nickname}')">
+                        <div class="mention-item ${i === this.mentionSelectedIndex ? 'selected' : ''}" onclick="app.insertMention(${jsArg(u.nickname)})">
                             ${avatarHtml}
                             <div class="mention-item-info">
                                 <span class="mention-item-name">${escapeHTML(u.name)}</span>
@@ -1211,7 +1344,7 @@
                     const res = await databases.listDocuments(this.dbId, 'users', [Appwrite.Query.limit(200)]);
                     this.allUsersCache = {};
                     res.documents.forEach(u => {
-                        this.allUsersCache[u.nickname.toLowerCase()] = u;
+                        if (u.nickname) this.allUsersCache[u.nickname.toLowerCase()] = u;
                     });
                 } catch (e) {
                     console.warn('Не удалось загрузить список пользователей', e);
@@ -1303,10 +1436,12 @@
             },
             
             tab(name) {
+                if (name === 'admin' && !this.canManageAdmin()) return showToast('Нет доступа');
                 history.pushState({ screen: name }, "", `#${name}`);
                 this.showScreen(name);
             },
             showScreen(name) {
+                if (name === 'admin' && !this.canManageAdmin()) return showToast('Нет доступа');
                 document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
                 document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
                 document.querySelectorAll('.desktop-nav-item').forEach(b => b.classList.remove('active'));
@@ -1348,19 +1483,19 @@
                     const deskNickEl = document.getElementById('desk-nick');
                     
                     if (avatarEl) {
-                        if (this.me.avatar) avatarEl.innerHTML = `<img src="${this.me.avatar}" alt="avatar">`;
+                        if (this.me.avatar) avatarEl.innerHTML = `<img src="${escapeHTML(this.me.avatar)}" alt="avatar">`;
                         else avatarEl.innerText = this.me.name ? this.me.name[0].toUpperCase() : '?';
                     }
                     
                     if (deskAvatarEl) {
-                        if (this.me.avatar) deskAvatarEl.innerHTML = `<img src="${this.me.avatar}" alt="avatar">`;
+                        if (this.me.avatar) deskAvatarEl.innerHTML = `<img src="${escapeHTML(this.me.avatar)}" alt="avatar">`;
                         else deskAvatarEl.innerText = this.me.name ? this.me.name[0].toUpperCase() : '?';
                     }
                     
                     if (deskNameEl) deskNameEl.innerText = this.me.name;
                     if (deskNickEl) deskNickEl.innerText = '@' + this.me.nickname;
 
-                    const isAdmin = this.me.nickname === 'hyisa' || this.me.role === 'admin';
+                    const isAdmin = this.canManageAdmin();
                     document.getElementById('desk-btn-admin').style.display = isAdmin ? 'flex' : 'none';
                     document.getElementById('btn-admin').style.display = isAdmin ? 'flex' : 'none';
                 }
@@ -1375,6 +1510,16 @@
             uploadAvatar(input) {
                 const file = input.files[0];
                 if (!file) return;
+                if (file.size > 5 * 1024 * 1024) {
+                    alert('Изображение слишком большое. Максимальный размер — 5 МБ.');
+                    input.value = '';
+                    return;
+                }
+                if (!file.type.startsWith('image/')) {
+                    alert('Выберите файл изображения.');
+                    input.value = '';
+                    return;
+                }
                 
                 const reader = new FileReader();
                 reader.onload = async (e) => {
@@ -1402,19 +1547,30 @@
                             alert("Ошибка сохранения аватара: " + err.message);
                         }
                     };
+                    img.onerror = () => {
+                        alert('Не удалось открыть изображение. Попробуйте другой файл.');
+                        input.value = '';
+                    };
                     img.src = e.target.result;
+                };
+                reader.onerror = () => {
+                    alert('Не удалось прочитать файл изображения.');
+                    input.value = '';
                 };
                 reader.readAsDataURL(file);
             },
 
             async editProfileField(field) {
+                if (!['name', 'nickname'].includes(field)) return showToast('Это поле нельзя изменить здесь');
                 const currentValue = field === 'name' ? this.me.name : this.me.nickname;
                 let newValue = prompt(`Введите новый ${field === 'name' ? 'Имя' : 'Никнейм'}:`, currentValue);
                 if (!newValue || newValue.trim() === "" || newValue.trim() === currentValue) return;
                 
                 newValue = newValue.trim();
+                if (field === 'name' && (newValue.length < 1 || newValue.length > 40)) return alert('Имя должно содержать от 1 до 40 символов.');
                 if (field === 'nickname') {
-                    newValue = newValue.toLowerCase().replace('@','');
+                    newValue = newValue.toLowerCase().replace(/^@/, '');
+                    if (!/^[a-z0-9_.]{2,30}$/.test(newValue)) return alert('Никнейм: 2–30 символов, только латинские буквы, цифры, точка и подчёркивание.');
                     try {
                         const check = await databases.listDocuments(this.dbId, 'users', [Appwrite.Query.equal('nickname', newValue)]);
                         if(check.total > 0) return alert("Этот никнейм уже занят!");
@@ -1432,11 +1588,13 @@
                     if(type === 'reg') {
                         const email = document.getElementById('reg-email').value, pass = document.getElementById('reg-pass').value;
                         const passConfirm = document.getElementById('reg-pass-confirm').value;
-                        const name = document.getElementById('reg-name').value, nick = document.getElementById('reg-nick').value.toLowerCase().trim().replace('@','');
+                        const name = document.getElementById('reg-name').value.trim(), nick = document.getElementById('reg-nick').value.toLowerCase().trim().replace(/^@/, '');
                         
                         if(!email || !pass || !name || !nick || !passConfirm) return alert("Заполни все поля!");
                         if(pass !== passConfirm) return alert("Пароли не совпадают!");
                         if(pass.length < 8) return alert("Пароль должен быть не менее 8 символов!");
+                        if(name.length < 1 || name.length > 40) return alert("Имя должно содержать от 1 до 40 символов.");
+                        if(!/^[a-z0-9_.]{2,30}$/.test(nick)) return alert("Никнейм: 2–30 символов, только латинские буквы, цифры, точка и подчёркивание.");
 
                         const check = await databases.listDocuments(this.dbId, 'users', [Appwrite.Query.equal('nickname', nick)]);
                         if(check.total > 0) return alert("Этот никнейм уже занят!");
@@ -1470,13 +1628,13 @@
                     document.getElementById('auth-screen').style.display = 'none';
                     
                     this.updateProfileUI();
-                    this.fetchAllUsers();
+                    await this.fetchAllUsers();
                     this.initSound();
                     this.startHeartbeat();
 
-                    if (typeof window !== 'undefined' && 'Notification' in window && window.Notification) {
-                        if (Notification.permission === "default") Notification.requestPermission(); 
-                    }
+                    // Запрос разрешения делаем только по нажатию пользователя в настройках.
+                    // Автоматический запрос при входе часто блокируется браузером.
+                    await this.loadSubscriptions();
                     history.replaceState({ screen: 'chats' }, "", "#chats");
                     this.showScreen('chats'); this.initRealtimeGlobal();
                     this.renderPopularTags();
@@ -1497,7 +1655,7 @@
                                 if (reactionMatch) {
                                     msgText = msgText.replace(reactionMatch[0], '');
                                     const reactions = reactionMatch[1].split('');
-                                    reactionsHtml = `<div class="msg-reactions">${reactions.map(r => `<div class="reaction-badge">${r}</div>`).join('')}</div>`;
+                                    reactionsHtml = `<div class="msg-reactions">${reactions.map(r => `<div class="reaction-badge">${escapeHTML(r)}</div>`).join('')}</div>`;
                                 }
                                 let safeText = parseMentions(escapeHTML(msgText));
                                 safeText = parseHashtags(safeText);
@@ -1524,7 +1682,7 @@
                             if(this.currentOpponentId !== m.sender_id) {
                                 const senderName = this.chats[m.sender_id] ? this.chats[m.sender_id].name : "Собеседник";
                                 
-                                if (Notification.permission === "granted") {
+                                if ('Notification' in window && Notification.permission === 'granted') {
                                     try {
                                         if ('serviceWorker' in navigator) {
                                             navigator.serviceWorker.ready.then(reg => {
@@ -1572,7 +1730,6 @@
                     allMsgs = res.documents;
                 } catch(e) {}
 
-                // --- ОЧИЩАЕМ КЭШ ОТ ПУСТЫХ ЧАТОВ ---
                 let activeOpponentIds = new Set();
                 for (let m of allMsgs) {
                     const oppId = m.sender_id === this.myId ? m.receiver_id : m.sender_id;
@@ -1586,35 +1743,44 @@
                     }
                 }
                 this.save();
-                // -----------------------------------
 
                 for (let oppId of activeOpponentIds) {
+                    const cached = this.chats[oppId];
+                    if (cached && cached.name && Date.now() - (cached._profileCachedAt || 0) < 5 * 60 * 1000) continue;
                     try {
                         const uDoc = await databases.getDocument(this.dbId, 'users', oppId);
                         if (uDoc && uDoc.name) {
-                            this.chats[oppId] = { 
-                                name: uDoc.name, 
-                                nick: uDoc.nickname, 
-                                avatar: uDoc.avatar || '', 
-                                role: uDoc.role, 
-                                custom_status: uDoc.custom_status, 
+                            this.chats[oppId] = {
+                                ...cached,
+                                name: uDoc.name,
+                                nick: uDoc.nickname,
+                                avatar: uDoc.avatar || '',
+                                role: uDoc.role,
+                                custom_status: uDoc.custom_status,
                                 status_color: uDoc.status_color,
                                 is_online: uDoc.is_online,
-                                last_seen: uDoc.last_seen
+                                last_seen: uDoc.last_seen,
+                                _profileCachedAt: Date.now()
                             };
                         }
                     } catch(err) {
-                        delete this.chats[oppId];
-                        delete this.unreadCounts[oppId];
+                        // Keep the cached conversation name if a temporary profile read fails.
+                        if (!cached || !cached.name) {
+                            delete this.chats[oppId];
+                            delete this.unreadCounts[oppId];
+                        }
                     }
                 }
                 this.save();
                 localStorage.setItem('f_unread', JSON.stringify(this.unreadCounts));
 
-                for (let m of allMsgs) {
+                // allMsgs is sorted newest first, so the first message per chat is its preview.
+                const previewAssigned = new Set();
+                for (const m of allMsgs) {
                     const oppId = m.sender_id === this.myId ? m.receiver_id : m.sender_id;
-                    if (this.chats[oppId] && !this.chats[oppId].last_text) {
-                        this.chats[oppId].last_text = m.text;
+                    if (this.chats[oppId] && !previewAssigned.has(oppId)) {
+                        this.chats[oppId].last_text = m.text || '';
+                        previewAssigned.add(oppId);
                     }
                 }
 
@@ -1630,17 +1796,17 @@
                     const preview = this.chats[id].last_text || 'Нет сообщений';
                     const firstLetter = this.chats[id].name ? this.chats[id].name[0].toUpperCase() : '?';
                     const serverAvatar = this.chats[id].avatar;
-                    const isOnline = this.chats[id].is_online;
+                    const isOnline = this.isUserOnline(this.chats[id]);
                     
                     const avatarHtml = serverAvatar 
-                        ? `<div class="avatar"><img src="${serverAvatar}" alt="">${isOnline ? '<div class="status-dot"></div>' : ''}</div>` 
-                        : `<div class="avatar">${firstLetter}${isOnline ? '<div class="status-dot"></div>' : ''}</div>`;
+                        ? `<div class="avatar"><img src="${escapeHTML(serverAvatar)}" alt="">${isOnline ? '<div class="status-dot"></div>' : ''}</div>` 
+                        : `<div class="avatar">${escapeHTML(firstLetter)}${isOnline ? '<div class="status-dot"></div>' : ''}</div>`;
                     
                     const unread = this.unreadCounts[id] || 0;
                     const unreadHtml = unread > 0 ? `<span class="unread-badge">${unread}</span>` : '';
                     const statusHtml = this.renderStatusBadge(this.chats[id].nick, this.chats[id].role, this.chats[id].custom_status, this.chats[id].status_color);
 
-                    d.innerHTML = `<div style="display:flex; align-items:center; gap:16px; cursor:pointer;" onclick="app.openChat('${id}', '${escapeHTML(this.chats[id].name)}')">
+                    d.innerHTML = `<div style="display:flex; align-items:center; gap:16px; cursor:pointer;" onclick="app.openChat(${jsArg(id)}, ${jsArg(this.chats[id].name)})">
                         ${avatarHtml}
                         <div style="flex:1; min-width:0;">
                             <div style="display:flex; align-items:center; flex-wrap: wrap; gap: 4px;">
@@ -1656,6 +1822,8 @@
             },
             async openChat(id, name) {
                 this.subs.forEach(s => s()); this.subs = [];
+                if (this.presenceDisplayInterval) clearInterval(this.presenceDisplayInterval);
+                this.presenceDisplayInterval = null;
                 this.currentOpponentId = id;
                 
                 this.unreadCounts[id] = 0;
@@ -1670,13 +1838,11 @@
                     this.currentOpponentData = await databases.getDocument(this.dbId, 'users', id); 
                     const avatarEl = document.getElementById('chat-header-avatar');
                     if (this.currentOpponentData.avatar) {
-                        avatarEl.innerHTML = `<img src="${this.currentOpponentData.avatar}" alt="">`;
+                        avatarEl.innerHTML = `<img src="${escapeHTML(this.currentOpponentData.avatar)}" alt="">`;
                     } else {
                         avatarEl.innerText = name ? name[0].toUpperCase() : '?';
                     }
-                    const statusEl = document.getElementById('chat-online-status');
-                    statusEl.innerText = this.currentOpponentData.is_online ? 'в сети' : this.formatLastSeen(this.currentOpponentData.last_seen);
-                    statusEl.style.color = this.currentOpponentData.is_online ? '#22c55e' : 'var(--gray)';
+                    this.updateChatPresenceUI();
                 } 
                 catch(e) { 
                     this.currentOpponentData = { name: name, nickname: this.chats[id]?.nick || 'unknown' };
@@ -1692,7 +1858,7 @@
                             Appwrite.Query.and([Appwrite.Query.equal('sender_id', this.myId), Appwrite.Query.equal('receiver_id', id)]),
                             Appwrite.Query.and([Appwrite.Query.equal('sender_id', id), Appwrite.Query.equal('receiver_id', this.myId)])
                         ]), 
-                        Appwrite.Query.orderAsc('timestamp'),
+                        Appwrite.Query.orderDesc('timestamp'),
                         Appwrite.Query.limit(100)
                     ]);
                     
@@ -1700,10 +1866,10 @@
                     if (res.documents.length === 0) {
                         box.innerHTML = '<div style="text-align:center; padding:20px; color:var(--gray);">Нет сообщений. Напиши первым!</div>';
                     } else {
-                        res.documents.forEach(m => this.renderMsg(m));
+                        res.documents.reverse().forEach(m => this.renderMsg(m));
                     }
                 } catch(e) { 
-                    box.innerHTML = `<div style="text-align:center; padding:20px; color:var(--red);">Ошибка загрузки: ${e.message}</div>`; 
+                    box.innerHTML = `<div style="text-align:center; padding:20px; color:var(--red);">Ошибка загрузки: ${escapeHTML(e.message)}</div>`; 
                 }
 
                 const s1 = client.subscribe(`databases.${this.dbId}.collections.messages.documents`, r => {
@@ -1727,7 +1893,7 @@
                                 if (reactionMatch) {
                                     msgText = msgText.replace(reactionMatch[0], '');
                                     const reactions = reactionMatch[1].split('');
-                                    reactionsHtml = `<div class="msg-reactions">${reactions.map(r => `<div class="reaction-badge">${r}</div>`).join('')}</div>`;
+                                    reactionsHtml = `<div class="msg-reactions">${reactions.map(r => `<div class="reaction-badge">${escapeHTML(r)}</div>`).join('')}</div>`;
                                 }
                                 let safeText = parseMentions(escapeHTML(msgText));
                                 safeText = parseHashtags(safeText);
@@ -1737,6 +1903,28 @@
                     }
                 });
                 this.subs.push(s1);
+
+                // Слушаем только документ текущего собеседника, а не всю коллекцию users.
+                const presenceChannel = `databases.${this.dbId}.collections.users.documents.${id}`;
+                const s2 = client.subscribe(presenceChannel, response => {
+                    const updatedUser = response.payload;
+                    if (!updatedUser || updatedUser.$id !== id || this.currentOpponentId !== id) return;
+                    this.currentOpponentData = { ...(this.currentOpponentData || {}), ...updatedUser };
+                    if (this.chats[id]) {
+                        this.chats[id] = {
+                            ...this.chats[id],
+                            is_online: updatedUser.is_online,
+                            last_seen: updatedUser.last_seen
+                        };
+                    }
+                    this.updateChatPresenceUI();
+                });
+                this.subs.push(s2);
+
+                // Таймер обновляет только надпись в интерфейсе и не обращается к Appwrite.
+                this.presenceDisplayInterval = setInterval(() => {
+                    if (this.currentOpponentId === id) this.updateChatPresenceUI();
+                }, 15000);
                 resetViewportHeight();
             },
             
@@ -1747,19 +1935,39 @@
                 document.getElementById('modal-user-nick').innerText = '@' + (u.nickname || 'unknown');
                 const avatarEl = document.getElementById('modal-user-avatar');
                 if (u.avatar) {
-                    avatarEl.innerHTML = `<img src="${u.avatar}" alt="">`;
+                    avatarEl.innerHTML = `<img src="${escapeHTML(u.avatar)}" alt="">`;
                 } else {
-                    avatarEl.innerText = u.name ? u.name[0].toUpperCase() : '?';
+                    avatarEl.innerText = u.name ? escapeHTML((u.name || '?')[0].toUpperCase()) : '?';
                 }
                 
                 const statusContainer = document.getElementById('modal-user-status-container');
                 let statusHtml = this.renderStatusBadge(u.nickname, u.role, u.custom_status, u.status_color, u.is_banned);
                 if (!u.is_banned) {
-                    const onlineText = u.is_online ? 'В сети' : this.formatLastSeen(u.last_seen);
-                    const onlineColor = u.is_online ? '#22c55e' : 'var(--gray)';
+                    const isOnline = this.isUserOnline(u);
+                    const onlineText = isOnline ? 'В сети' : this.formatLastSeen(u.last_seen);
+                    const onlineColor = isOnline ? '#22c55e' : 'var(--gray)';
                     statusHtml += `<div style="font-size:13px; color:${onlineColor}; margin-top: 10px;">${onlineText}</div>`;
                 }
                 statusContainer.innerHTML = statusHtml;
+
+                // Кнопка подписки
+                const followBtn = document.getElementById('modal-follow-btn');
+                if (u.user_id === this.myId) {
+                    followBtn.style.display = 'none';
+                } else {
+                    followBtn.style.display = 'block';
+                    if (this.mySubscriptions.has(u.user_id)) {
+                        followBtn.innerHTML = `<i class="fas fa-user-check"></i> Отписаться`;
+                        followBtn.style.background = 'var(--glass-bg)';
+                        followBtn.style.color = 'var(--text)';
+                        followBtn.style.border = '1px solid var(--glass-border)';
+                    } else {
+                        followBtn.innerHTML = `<i class="fas fa-user-plus"></i> Подписаться`;
+                        followBtn.style.background = 'var(--accent)';
+                        followBtn.style.color = '#000';
+                        followBtn.style.border = 'none';
+                    }
+                }
                 
                 this.toggleModal('user-profile-modal', true);
             },
@@ -1790,7 +1998,7 @@
                 if (reactionMatch) {
                     msgText = msgText.replace(reactionMatch[0], '');
                     const reactions = reactionMatch[1].split('');
-                    reactionsHtml = `<div class="msg-reactions">${reactions.map(r => `<div class="reaction-badge">${r}</div>`).join('')}</div>`;
+                    reactionsHtml = `<div class="msg-reactions">${reactions.map(r => `<div class="reaction-badge">${escapeHTML(r)}</div>`).join('')}</div>`;
                 }
 
                 let safeText = parseMentions(escapeHTML(msgText));
@@ -1861,7 +2069,7 @@
                     const el = document.querySelector(`[data-id="${item.$id}"]`);
                     if (el) {
                         let msgText = text.replace(/\n\n\|\|.*/, '');
-                        let reactionsHtml = `<div class="msg-reactions"><div class="reaction-badge">${emoji}</div></div>`;
+                        let reactionsHtml = `<div class="msg-reactions"><div class="reaction-badge">${escapeHTML(emoji)}</div></div>`;
                         let safeText = parseMentions(escapeHTML(msgText));
                         safeText = parseHashtags(safeText);
                         el.innerHTML = `<span>${safeText}</span>${reactionsHtml}<span class="msg-time">${this.formatTime(item.timestamp)}</span>`;
@@ -1899,7 +2107,10 @@
                     for (const p of res.documents) {
                         let tags = [];
                         try { if (p.tags) tags = JSON.parse(p.tags); } catch(e) {}
-                        if (!tags || tags.length === 0) tags = extractTags(p.text || '');
+                        if (!Array.isArray(tags)) tags = [];
+                        tags = tags.map(tag => String(tag).toLowerCase().trim())
+                            .filter(tag => /^[a-zA-Z0-9_а-яА-ЯёЁ]{2,30}$/.test(tag));
+                        if (tags.length === 0) tags = extractTags(p.text || '');
                         for (const tag of tags) counts[tag] = (counts[tag] || 0) + 1;
                     }
                     const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 10);
@@ -1908,7 +2119,7 @@
                         return;
                     }
                     box.innerHTML = sorted.map(([tag, count]) => 
-                        `<span class="hashtag" onclick="app.filterByHashtag('${tag}')" style="display:inline-flex; align-items:center; gap:4px;">#${escapeHTML(tag)} <span style="color:var(--gray); font-size:11px; font-weight:600;">${count}</span></span>`
+                        `<span class="hashtag" onclick="app.filterByHashtag(${jsArg(tag)})" style="display:inline-flex; align-items:center; gap:4px;">#${escapeHTML(tag)} <span style="color:var(--gray); font-size:11px; font-weight:600;">${count}</span></span>`
                     ).join('');
                 } catch(e) {
                     box.innerHTML = '<span style="color:var(--gray); font-size:13px;">Ошибка загрузки</span>';
@@ -1920,7 +2131,7 @@
                 if(!t) return;
                 
                 const tagsRaw = document.getElementById('post-tags-input').value.trim();
-                const tagsFromInput = tagsRaw.split(/[\s,]+/).map(x => x.replace(/^#/, '').toLowerCase().trim()).filter(x => x.length >= 2 && x.length <= 30);
+                const tagsFromInput = tagsRaw.split(/[\s,]+/).map(x => x.replace(/^#/, '').toLowerCase().trim()).filter(x => /^[a-zA-Z0-9_а-яА-ЯёЁ]{2,30}$/.test(x)).slice(0, 20);
                 const tagsFromText = extractTags(t);
                 const allTags = [...new Set([...tagsFromInput, ...tagsFromText])];
                 
@@ -1929,7 +2140,6 @@
                         user_id: this.myId, author_name: this.me.name, author_nickname: this.me.nickname, text: t, tags: JSON.stringify(allTags), timestamp: Date.now(), likes: []
                     });
                     
-                    await this.registerHashtags(allTags);
                     
                     i.value = ''; document.getElementById('post-tags-input').value = ''; document.getElementById('post-tags-preview').innerHTML = '';
                     this.toggleModal('post-modal', false); this.loadFeed(); this.renderPopularTags();
@@ -1968,6 +2178,10 @@
                         });
                     }
 
+                    if (this.currentFeedFilter === 'subs') {
+                        filteredDocs = filteredDocs.filter(p => p.user_id === this.myId || this.mySubscriptions.has(p.user_id));
+                    }
+
                     if (this.currentSort === 'new') {
                         filteredDocs.sort((a, b) => b.timestamp - a.timestamp);
                     } else if (this.currentSort === 'popular') {
@@ -1987,15 +2201,42 @@
                     } else { filterContainer.innerHTML = ''; }
 
                     if(filteredDocs.length === 0) {
-                        container.innerHTML = `<div class="empty-state"><i class="fas fa-feather-alt"></i><div>${this.currentHashtagFilter ? 'Нет постов с этим хештегом' : 'Пока нет постов. Создай первый!'}</div></div>`;
+                        let emptyText = 'Пока нет постов. Создай первый!';
+                        if (this.currentHashtagFilter) emptyText = 'Нет постов с этим хештегом';
+                        else if (this.currentFeedFilter === 'subs') emptyText = 'Тут пока пусто. Подпишись на кого-нибудь!';
+                        container.innerHTML = `<div class="empty-state"><i class="fas fa-feather-alt"></i><div>${emptyText}</div></div>`;
                         return;
                     }
 
                     for (let p of filteredDocs) {
-                        if (!this.chats[p.user_id] && p.user_id !== this.myId) {
+                        if (this.chats[p.user_id] || p.user_id === this.myId) continue;
+                        const cachedUser = this.allUsersCache[(p.author_nickname || '').toLowerCase()];
+                        if (cachedUser) {
+                            this.chats[p.user_id] = {
+                                name: cachedUser.name,
+                                nick: cachedUser.nickname,
+                                avatar: cachedUser.avatar || '',
+                                role: cachedUser.role,
+                                custom_status: cachedUser.custom_status,
+                                status_color: cachedUser.status_color,
+                                is_online: cachedUser.is_online,
+                                last_seen: cachedUser.last_seen,
+                                _profileCachedAt: Date.now()
+                            };
+                        } else {
                             try {
                                 const uDoc = await databases.getDocument(this.dbId, 'users', p.user_id);
-                                if (uDoc) this.chats[p.user_id] = { name: uDoc.name, nick: uDoc.nickname, avatar: uDoc.avatar || '', role: uDoc.role, custom_status: uDoc.custom_status, status_color: uDoc.status_color };
+                                if (uDoc) this.chats[p.user_id] = {
+                                    name: uDoc.name,
+                                    nick: uDoc.nickname,
+                                    avatar: uDoc.avatar || '',
+                                    role: uDoc.role,
+                                    custom_status: uDoc.custom_status,
+                                    status_color: uDoc.status_color,
+                                    is_online: uDoc.is_online,
+                                    last_seen: uDoc.last_seen,
+                                    _profileCachedAt: Date.now()
+                                };
                             } catch(err) {}
                         }
                     }
@@ -2005,21 +2246,25 @@
                         const isLikedByMe = likesArr.includes(this.myId);
                         const likeColor = isLikedByMe ? 'var(--red)' : 'var(--text)';
                         
-                        const isPostFromAdmin = (p.author_nickname === 'hyisa');
                         const authorData = p.user_id === this.myId ? this.me : this.chats[p.user_id];
+                        const isPostFromAdmin = (p.author_nickname === 'hyisa' || authorData?.role === 'admin');
                         
                         const authorAvatar = authorData?.avatar || '';
                         const avatarHtml = authorAvatar 
-                            ? `<div class="avatar" style="width:36px; height:36px; font-size:14px;"><img src="${authorAvatar}" alt=""></div>` 
-                            : `<div class="avatar" style="width:36px; height:36px; font-size:14px;">${p.author_name ? p.author_name[0].toUpperCase() : '?'}</div>`;
+                            ? `<div class="avatar" style="width:36px; height:36px; font-size:14px;"><img src="${escapeHTML(authorAvatar)}" alt=""></div>` 
+                            : `<div class="avatar" style="width:36px; height:36px; font-size:14px;">${escapeHTML(p.author_name ? p.author_name[0].toUpperCase() : '?')}</div>`;
 
                         let postTags = [];
                         try { if (p.tags) postTags = JSON.parse(p.tags); } catch(e) {}
-                        if (!postTags || postTags.length === 0) postTags = extractTags(p.text || '');
+                        if (!Array.isArray(postTags)) postTags = [];
+                        postTags = [...new Set(postTags
+                            .map(tag => String(tag).toLowerCase().trim())
+                            .filter(tag => /^[a-zA-Z0-9_а-яА-ЯёЁ]{2,30}$/.test(tag)))].slice(0, 20);
+                        if (postTags.length === 0) postTags = extractTags(p.text || '');
 
                         const tagsHtml = postTags.length > 0 
                             ? `<div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;">
-                                ${postTags.map(tag => `<span class="hashtag" onclick="app.filterByHashtag('${tag}')" style="font-size:12px; background:var(--input-bg); padding:4px 10px; border-radius:12px; border:1px solid var(--glass-border); font-weight:600;">#${escapeHTML(tag)}</span>`).join('')}
+                                ${postTags.map(tag => `<span class="hashtag" onclick="app.filterByHashtag(${jsArg(tag)})" style="font-size:12px; background:var(--input-bg); padding:4px 10px; border-radius:12px; border:1px solid var(--glass-border); font-weight:600;">#${escapeHTML(tag)}</span>`).join('')}
                                </div>`
                             : '';
 
@@ -2047,13 +2292,13 @@
                             <div style="font-size:16px; margin-bottom:${postTags.length > 0 ? '10px' : '16px'}; white-space:pre-wrap; line-height:1.5;">${safeText}</div>
                             ${tagsHtml}
                             <div style="display:flex; gap:12px; flex-wrap: wrap;">
-                                <button class="btn like-btn" style="background:var(--input-bg); border: 1px solid var(--glass-border); color:${likeColor}; font-size:13px; padding:10px 18px; border-radius:20px; backdrop-filter: blur(5px);" onclick="app.toggleLike('${p.$id}', event)">
+                                <button class="btn like-btn" style="background:var(--input-bg); border: 1px solid var(--glass-border); color:${likeColor}; font-size:13px; padding:10px 18px; border-radius:20px; backdrop-filter: blur(5px);" onclick="app.toggleLike(${jsArg(p.$id)}, event)">
                                     <i class="${isLikedByMe ? 'fas' : 'far'} fa-heart"></i> ${likesArr.length}
                                 </button>
-                                <button class="btn" style="background:var(--input-bg); border: 1px solid var(--glass-border); color:var(--text); font-size:13px; padding:10px 18px; border-radius:20px; backdrop-filter: blur(5px);" onclick="app.openComments('${p.$id}')">
+                                <button class="btn" style="background:var(--input-bg); border: 1px solid var(--glass-border); color:var(--text); font-size:13px; padding:10px 18px; border-radius:20px; backdrop-filter: blur(5px);" onclick="app.openComments(${jsArg(p.$id)})">
                                     <i class="fas fa-comments"></i> Комменты
                                 </button>
-                                <button class="btn" style="background:var(--input-bg); border: 1px solid var(--glass-border); color:var(--accent); font-size:13px; padding:10px 18px; border-radius:20px; backdrop-filter: blur(5px);" onclick="app.startChatWithAuthor('${p.user_id}', '${escapeHTML(p.author_name)}', '${escapeHTML(p.author_nickname)}')">
+                                <button class="btn" style="background:var(--input-bg); border: 1px solid var(--glass-border); color:var(--accent); font-size:13px; padding:10px 18px; border-radius:20px; backdrop-filter: blur(5px);" onclick="app.startChatWithAuthor(${jsArg(p.user_id)}, ${jsArg(p.author_name)}, ${jsArg(p.author_nickname)})">
                                     <i class="fas fa-envelope"></i>
                                 </button>
                             </div>
@@ -2250,6 +2495,8 @@
             },
             closeChat() { 
                 this.subs.forEach(s => s()); this.subs = [];
+                if (this.presenceDisplayInterval) clearInterval(this.presenceDisplayInterval);
+                this.presenceDisplayInterval = null;
                 this.currentOpponentId = null; this.currentOpponentData = null;
                 document.getElementById('chat-window').classList.remove('active'); 
                 document.getElementById('bottom-nav').classList.add('visible'); 
@@ -2262,7 +2509,9 @@
                     await this.updatePresence(false);
                     await account.deleteSession('current'); 
                 } catch(e){}
-                localStorage.clear(); location.reload();
+                localStorage.removeItem('f_chats');
+                localStorage.removeItem('f_unread');
+                location.reload();
             }
         };
 
@@ -2307,6 +2556,8 @@
                 document.getElementById('bottom-nav').classList.add('visible');
                 app.currentOpponentId = null; app.currentOpponentData = null;
                 app.subs.forEach(s => s()); app.subs = [];
+                if (app.presenceDisplayInterval) clearInterval(app.presenceDisplayInterval);
+                app.presenceDisplayInterval = null;
                 app.renderList(); return;
             }
             if (document.getElementById('comments-window').classList.contains('active')) {
