@@ -4,7 +4,7 @@ const ENDPOINT = 'https://fra.cloud.appwrite.io/v1';
 const PROJECT_ID = '6a0ad8400006365730b5';
 const DATABASE_ID = '6a0adb260034b853e4b8';
 const USERS_TABLE_ID = 'users';
-const BOTS_TABLE_ID = 'bots';
+const BOTS_TABLE_ID = '6b1ff57f001f31ea05ef';
 
 const tablesDBClient = () => {
   const key = process.env.APPWRITE_API_KEY;
