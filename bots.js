@@ -3,7 +3,7 @@
 (() => {
   'use strict';
 
-  const BOT_FUNCTION_ID = 'YOUR_BOT_FUNCTION_ID'; // Заменить после создания Appwrite Function
+  const BOT_FUNCTION_ID = '6b200082000b8b5e7389'; // Заменить после создания Appwrite Function
   const BOT_LABEL = '<span class="bot-label"><i class="fas fa-robot"></i> БОТ</span>';
   let botCache = [];
   let currentBot = null;
